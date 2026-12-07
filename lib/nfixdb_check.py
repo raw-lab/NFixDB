@@ -23,7 +23,7 @@ def read_fasta(fasta_file):
 	return sequences
 
 
-def check_fastas_with_cerberus(fasta_folder:Path, cerberus_db:Path, output_folder:Path, hmm_list="KOFam_all", cpus:int=4):
+def check_fastas_with_cerberus(fasta_folder:Path, cerberus_db:Path, output_folder:Path, hmm_list="all", cpus:int=4):
 	"""
 	Check FASTA files against the Cerberus database.
 
@@ -54,6 +54,7 @@ def process_cerberus_output(fasta_folder:Path, output_folder:Path):
 	fasta_folder (Path): Path to the folder containing original FASTA files.
 	output_folder (Path): Path to the folder where Cerberus results are saved.
 	"""
+	output_folder = Path(output_folder)
 	out_passed = output_folder / "cerberus_passed"
 	out_failed = output_folder / "cerberus_failed"
 	out_passed.mkdir(parents=True, exist_ok=True)
@@ -64,6 +65,8 @@ def process_cerberus_output(fasta_folder:Path, output_folder:Path):
 		fasta_name = re_fasta_name.search(str(tsv_file)).group(1)
 		gene_name = fasta_name.split('_')[0]
 		print(f"Processing Cerberus results for gene: {gene_name}")
+		Path(out_passed / f"{fasta_name}.faa").unlink(missing_ok=True)
+		Path(out_failed / f"{fasta_name}.faa").unlink(missing_ok=True)
 		sequences = dict()
 		with tsv_file.open() as reader:
 			reader.readline()  # Skip header
@@ -84,31 +87,22 @@ def process_cerberus_output(fasta_folder:Path, output_folder:Path):
 				#product_end = line[12]
 				#product_length = line[13]
 
-				match1 = re.search(gene_name, product)
-				match2 = re.search(gene_name, gene)
+				match1 = re.search(gene_name, product, re.IGNORECASE)
+				match2 = re.search(gene_name, gene, re.IGNORECASE)
 				if match1 or match2:
 					output_fasta = out_passed / f"{fasta_name}.faa"
-					with output_fasta.open('a') as fasta_out:
-						fasta_out.write(f">{target} {product} {gene} | Cerberus_HMM:{HMM} Best_Hit:{best_hit} | Evalue:{evalue} | Score:{score} | EC:{EC}\n")
-						if not sequences:
-							sequences = read_fasta(fasta_folder / f"{fasta_name}.faa")	
-						fasta_seq = sequences.get(f">{target}")
-						if fasta_seq:
-							for s in range(0, len(fasta_seq), 80):
-								fasta_out.write(f"{fasta_seq[s:s+80]}\n")
-						else:
-							print(f"Warning: Sequence {target} not found in original FASTA.")
 				else:
 					output_fasta = out_failed / f"{fasta_name}.faa"
-					with output_fasta.open('a') as fasta_out:
-						fasta_out.write(f">{target} {product} {gene} | Cerberus_HMM:{HMM} Best_Hit:{best_hit} | Evalue:{evalue} | Score:{score} | EC:{EC}\n")
-						if not sequences:
-							sequences = read_fasta(fasta_folder / f"{fasta_name}.faa")	
-						fasta_seq = sequences.get(f">{target}")
-						if fasta_seq:
-							for s in range(0, len(fasta_seq), 80):
-								fasta_out.write(f"{fasta_seq[s:s+80]}\n")
-						else:
-							print(f"Warning: Sequence {target} not found in original FASTA.")
+				with output_fasta.open('a') as fasta_out:
+					fasta_out.write(f">{target} {product} {gene} | Cerberus_HMM:{HMM} Best_Hit:{best_hit} | Evalue:{evalue} | Score:{score} | EC:{EC}\n")
+					if not sequences:
+						sequences = read_fasta(fasta_folder / f"{fasta_name}.faa")
+					fasta_seq = sequences.get(f">{target}")
+					if fasta_seq:
+						for s in range(0, len(fasta_seq), 80):
+							fasta_out.write(f"{fasta_seq[s:s+80]}\n")
+					else:
+						print(f"Warning: Sequence {target} not found in original FASTA.")
+
 
 	return out_passed

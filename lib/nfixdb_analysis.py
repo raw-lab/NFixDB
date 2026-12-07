@@ -22,24 +22,8 @@ H_COLUMNS = [
     "seqLen_",
 ]
 
-def midpoint(location):
-    if pd.isna(location):
-        return None, None
-    try:
-        if ":" in location:
-            contig, coords = location.split(":")
-        else:
-            contig = ""
-            coords = location
 
-        start, end = map(int, coords.split("-"))
-        return contig, (start + end) // 2
-
-    except Exception:
-        return None, None
-
-
-def fix_H(df, max_distance=20000):
+def fix_H(df, max_distance=300):
     """
     Fixes H assignments by finding the nearest D/K pair for each H gene.
     """
@@ -54,10 +38,10 @@ def fix_H(df, max_distance=20000):
             for cluster, genes in CLUSTERS.items():
                 for gene in genes:
                     # get distance
+                    if pd.isna(row[f"location_{current}H"]) or pd.isna(row[gene]):
+                        continue
                     mid1 = sum(map(int, row[f"location_{current}H"].split("-"))) // 2
                     mid2 = sum(map(int, row[gene].split("-"))) // 2
-                    if mid1 is None or mid2 is None:
-                        continue
                     distance = abs(mid1 - mid2)
                     # Check if this is the best cluster so far
                     if distance < best_distance:
@@ -67,10 +51,7 @@ def fix_H(df, max_distance=20000):
                 continue
             if best_cluster != current:
                 # Move values from current to best_cluster
-                print(f"Moving {current}H to {best_cluster}H in row {idx}")
-                print(f"Genome: {row['GenomeID']}")
-                print(f"Location: {row[f'location_{current}H']}")
-                print(f"Location: {row[f'location_{best_cluster}H']}")
+                print(f"{row['GenomeID']}: Distance {best_distance}. Moving {current}H ({row[f'location_{current}H']}) to {best_cluster}H ({row[f'location_{best_cluster}H']})")
                 for prefix in H_COLUMNS:
                     old = f"{prefix}{current}H"
                     new = f"{prefix}{best_cluster}H"
@@ -86,7 +67,7 @@ def analyze_hits(tophits_file, outfile):
         df = pd.DataFrame(pd.read_table(tophits_file))
 
 		# Fix H assignment of genes based on proximity to others.
-        fix_H(df)
+        df = fix_H(df)
 
         print("Hits Counts:")
 
